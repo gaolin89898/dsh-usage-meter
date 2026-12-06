@@ -462,7 +462,9 @@ test("Magpie inherits upstream SVG icon in header brandmark and falls back to Ma
 		["qoder-cn", "Qoder CN"],
 		["workbuddy", "WorkBuddy"],
 		["codex", "My Codex"],
-		["deepseek", "DeepSeek"]
+		["deepseek", "DeepSeek"],
+		["claude", "Claude"],
+		["gemini", "Gemini"]
 	];
 	for (const [provider, name] of known) {
 		const view = renderWidget({
