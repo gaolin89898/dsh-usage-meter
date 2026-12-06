@@ -140,11 +140,15 @@ test("Magpie follows the gateway scope and filters a provider route", async () =
 	assert.equal(gateway.body.kind, "magpie");
 	assert.equal(gateway.body.scope, "gateway");
 	assert.equal(gateway.body.current.name, "Trae CN · 林九序");
+	assert.equal(gateway.body.current.provider, "trae-cn");
+	assert.equal(gateway.body.current.account, "林九序");
 	assert.equal(gateway.body.current.windows[0].percent, 22.35);
 	assert.equal(gateway.body.accounts, undefined);
 	const provider = await app.usage("magpie", "volcengine/ark-code-latest");
 	assert.equal(provider.body.scope, "provider");
 	assert.equal(provider.body.current.name, "Volcengine Ark");
+	assert.equal(provider.body.current.provider, "volcengine");
+	assert.equal(provider.body.current.account, "");
 	assert.equal(provider.body.current.windows[0].percent, 87.5);
 	const unsupported = await app.usage("magpie", "unknown/model");
 	assert.equal(unsupported.body.reason, "model-unsupported");
@@ -201,6 +205,8 @@ test("Magpie shows the account that served the session instead of the gateway's 
 	const served = await app.usage("magpie", "group/smart-split", "session-live");
 	assert.equal(served.body.current.name, "Trae CN · 林九序二号");
 	assert.equal(served.body.current.id, "trae-cn:林九序二号");
+	assert.equal(served.body.current.provider, "trae-cn");
+	assert.equal(served.body.current.account, "林九序二号");
 	assert.ok(app.requests.some((request) => request.url === "http://127.0.0.1:3425/v1/magpie/usage/requests?session=session-live"));
 	const unknown = await app.usage("magpie", "group/smart-split", "session-gone");
 	assert.equal(unknown.body.current.name, "Trae CN · 林九序");

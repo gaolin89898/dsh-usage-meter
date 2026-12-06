@@ -277,54 +277,76 @@ test("monetary balances and unsupported providers do not render GO quota", () =>
 	assert.equal(renderWidget({ selection: null }).find("ocg-state-title")[0].props.children, "widget.no-selection");
 });
 
-test("Magpie shows only the current upstream and keeps text windows readable", () => {
+test("Magpie inherits the upstream standalone card and keeps text windows readable", () => {
 	const data = {
 		kind: "magpie", scope: "gateway", provider: { id: "magpie", name: "Magpie" },
-		current: { id: "volcengine:0", name: "Volcengine Ark", balance: "", failed: false, windows: [{ label: "5 hours", percent: 87.5, detail: "9,960.28 / 10,000", resetsAt: null, remaining: true }] }
+		current: { id: "volcengine:0", provider: "volcengine", name: "Volcengine Ark", account: "", balance: "", failed: false, windows: [{ label: "5 hours", percent: 87.5, detail: "9,960.28 / 10,000", resetsAt: null, remaining: true }] }
 	};
 	const view = renderWidget({ data });
-	assert.equal(view.find("ocg-name")[0].props.children, "Magpie");
-	assert.equal(view.find("ocg-magpie-single").length, 1);
-	assert.equal(view.find("ocg-magpie-single")[0].props.title, "magpie.provider.ark");
-	assert.equal(view.find("ocg-row-label")[0].props.children, "magpie.label.hours5");
-	assert.equal(view.find("ocg-magpie-single")[0].props.children, "magpie.provider.ark");
+	assert.equal(view.find("ocg-name")[0].props.children, "magpie.provider.ark");
+	assert.equal(view.find("ocg-brand-icon").length, 1);
+	assert.equal(view.find("ocg-magpie-upstream").length, 0);
+	assert.equal(view.find("ocg-account").length, 0);
+	assert.equal(view.find("ocg-monthly-label")[0].props.children, "window.rolling");
+	assert.equal(view.find("ocg-chip")[0].props.children, "window.rolling.hint");
+	assert.equal(view.find("ocg-monthly-value")[0].props.children, 'quota.remaining{"pct":87.5}');
+	assert.equal(view.find("ocg-monthly-value")[0].props["data-remaining"], "true");
+	assert.equal(view.find("ocg-monthly-value")[0].props["data-level"], "normal");
+	assert.equal(view.find("ocg-meter-large").length, 1);
 	assert.equal(view.find("ocg-magpie-trigger").length, 0);
 	assert.ok(!view.elements.some((element) => element.type === "select"));
-	assert.equal(view.find("ocg-row-percent")[0].props.children, "87.5%");
-	assert.equal(view.find("ocg-row-percent")[0].props["data-level"], "normal");
-	assert.equal(view.find("ocg-meter").length, 1);
-	assert.equal(view.find("ocg-magpie-window").length, 1);
-	assert.equal(view.find("ocg-magpie-detail")[0].props.children, "9,960.28 / 10,000");
+	assert.ok(view.text.includes("9,960.28 / 10,000"));
+	assert.equal(view.find("ocg-source")[0].props.children, "Magpie");
 	assert.equal(view.find("ocg-follow").length, 0);
-	assert.equal(renderWidget({ data, wide: false }).find("ocg-rail-value")[0].props.children, "87.5%");
+	const rail = renderWidget({ data, wide: false });
+	assert.equal(rail.find("ocg-rail-value")[0].props.children, "87.5%");
+	assert.ok(rail.find("ocg-rail")[0].props.title.includes("magpie.provider.ark"));
+	assert.ok(rail.find("ocg-rail")[0].props.title.includes("Magpie"));
+
 	const text = renderWidget({ data: { ...data, scope: "provider", current: {
-		id: "workbuddy:0", name: "WorkBuddy", balance: "", failed: false,
+		id: "workbuddy:0", provider: "workbuddy", name: "WorkBuddy", balance: "", failed: false,
 		windows: [{ label: "Reward", percent: null, detail: "剩 200 额度", resetsAt: null }]
 	} } });
-	assert.equal(text.find("ocg-magpie-value")[0].props.children, "剩 200 额度");
+	assert.equal(text.find("ocg-name")[0].props.children, "WorkBuddy");
+	assert.equal(text.find("ocg-monthly-label")[0].props.children, "magpie.label.reward");
+	assert.equal(text.find("ocg-magpie-hero-text")[0].props.children, "剩 200 额度");
+
 	const failed = renderWidget({ data: { ...data, current: { ...data.current, failed: true } } });
 	assert.equal(failed.find("ocg-state-title")[0].props.children, "widget.error");
+	assert.equal(failed.find("ocg-source")[0].props["data-fallback"], "true");
+
 	const negative = renderWidget({ data: { ...data, current: {
-		id: "my-codex:0", name: "My Codex", balance: "$-992.36", failed: false, windows: []
+		id: "my-codex:0", provider: "codex", name: "My Codex", balance: "$-992.36", failed: false, windows: []
 	} } });
+	assert.equal(negative.find("ocg-name")[0].props.children, "magpie.provider.codex");
+	assert.equal(negative.find("ocg-balance").length, 1);
 	assert.equal(negative.find("ocg-balance-value")[0].props["data-level"], "error");
 });
 
-test("Magpie window names are translated instead of showing the gateway English", () => {
+test("Magpie window names are translated and non-meter notes stay compact", () => {
 	const data = {
 		kind: "magpie", scope: "provider", provider: { id: "magpie", name: "Magpie" },
-		current: { id: "workbuddy:0", name: "WorkBuddy · 林九序", balance: "", failed: false, windows: [
+		current: { id: "workbuddy:0", provider: "workbuddy", name: "WorkBuddy · 林九序", account: "林九序", balance: "", failed: false, windows: [
 			{ label: "Credits", percent: 100, detail: "500 / 500", resetsAt: null },
 			{ label: "Extra credits", percent: 38.78, detail: "1776.69 / 4582", resetsAt: null },
 			{ label: "Total credits", percent: 44.8, detail: "2276.69 / 5082", resetsAt: null },
 			{ label: "Add-on credits", percent: 83.47, detail: "1,586 / 1,900", resetsAt: null },
+			{ label: "Reward", percent: null, detail: "剩 200 额度", resetsAt: null },
 			{ label: "deepseek-v4.1-flash tokens (est.)", percent: 4.04, detail: "8.1M / ~200M", resetsAt: null }
 		] }
 	};
 	const view = renderWidget({ data });
-	assert.deepEqual(view.find("ocg-row-label").map((el) => el.props.children), [
-		"magpie.label.credits", "magpie.label.extra", "magpie.label.total", "magpie.label.addon", 'magpie.label.tokens{"model":"deepseek-v4.1-flash"}'
+	assert.equal(view.find("ocg-name")[0].props.children, "WorkBuddy");
+	assert.equal(view.find("ocg-account")[0].props.children, "林九序");
+	assert.equal(view.find("ocg-monthly-label")[0].props.children, "magpie.label.total");
+	assert.equal(view.find("ocg-monthly-value")[0].props.children, 'quota.remaining{"pct":44.8}');
+	assert.deepEqual(view.find("ocg-row-label").map((el) => el.props.children[0]), [
+		"magpie.label.credits", "magpie.label.extra", "magpie.label.addon", 'magpie.label.tokens{"model":"deepseek-v4.1-flash"}'
 	]);
+	assert.equal(view.find("ocg-row-percent")[0].props.children, 'quota.remaining{"pct":100}');
+	assert.equal(view.find("ocg-magpie-note").length, 1);
+	assert.equal(view.find("ocg-magpie-note-label")[0].props.children, "magpie.label.reward");
+	assert.equal(view.find("ocg-magpie-note-value")[0].props.children, "剩 200 额度");
 	assert.ok(!view.text.includes("Extra credits"));
 });
 
@@ -347,16 +369,162 @@ test("Ark routes render the shared subscription layout with remaining amounts", 
 	assert.equal(renderWidget({ data, wide: false }).find("ocg-rail-value")[0].props.children, "93.67%");
 });
 
-test("Magpie provider names are localized with the account suffix kept", () => {
+test("Magpie provider names are localized with the account badge in header", () => {
 	const data = {
 		kind: "magpie", scope: "provider", provider: { id: "magpie", name: "Magpie" },
-		current: { id: "qoder-cn:1", name: "Qoder CN · 191****1347", balance: "", failed: false, windows: [{ label: "Add-on credits", percent: 83.47, detail: "1,586 / 1,900", resetsAt: null }] }
+		current: { id: "qoder-cn:1", provider: "qoder-cn", name: "Qoder CN · 191****1347", account: "191****1347", balance: "", failed: false, windows: [{ label: "Add-on credits", percent: 83.47, detail: "1,586 / 1,900", resetsAt: null }] }
 	};
 	const view = renderWidget({ data });
-	assert.equal(view.find("ocg-magpie-single")[0].props.children, "magpie.provider.qoder · 191****1347");
-	assert.equal(view.find("ocg-row-label")[0].props.children, "magpie.label.addon");
+	assert.equal(view.find("ocg-name")[0].props.children, "magpie.provider.qoder");
+	assert.equal(view.find("ocg-account")[0].props.children, "191****1347");
+	assert.equal(view.find("ocg-monthly-label")[0].props.children, "magpie.label.addon");
+	assert.equal(view.find("ocg-source")[0].props.children, "Magpie");
 	const rail = renderWidget({ data, wide: false });
 	assert.ok(rail.find("ocg-rail")[0].props.title.includes("magpie.provider.qoder · 191****1347"));
+	assert.ok(rail.find("ocg-rail")[0].props.title.includes('quota.remaining{"pct":83.47}'));
+	assert.ok(rail.find("ocg-rail")[0].props.title.includes("Magpie"));
+});
+
+test("Magpie inherits OpenCode GO and Ark multi-window layout with time progress and pace", () => {
+	const monthResets = new Date(Date.now() + 15 * 86400e3).toISOString();
+	const rollingResets = new Date(Date.now() + 2 * 3600e3).toISOString();
+	const data = {
+		kind: "magpie", scope: "gateway", provider: { id: "magpie", name: "Magpie" },
+		current: {
+			id: "trae-cn:0", provider: "trae-cn", name: "Trae CN · 林九序", balance: "", failed: false,
+			windows: [
+				{ label: "5 hours", percent: 80, detail: "800 / 1,000", resetsAt: rollingResets, remaining: true },
+				{ label: "Weekly", percent: 60, detail: "3,000 / 5,000", resetsAt: null, remaining: true },
+				{ label: "Month", percent: 25, detail: "2,500 / 10,000", resetsAt: monthResets, remaining: true }
+			]
+		}
+	};
+	const view = renderWidget({ data });
+	assert.equal(view.find("ocg-name")[0].props.children, "magpie.provider.trae");
+	assert.equal(view.find("ocg-account")[0].props.children, "林九序");
+	assert.equal(view.find("ocg-monthly-label")[0].props.children, "widget.monthly");
+	assert.equal(view.find("ocg-monthly-value")[0].props.children, 'quota.remaining{"pct":25}');
+	assert.equal(view.find("ocg-pace").length, 1);
+	assert.equal(view.find("ocg-pace")[0].props["data-pace"], "ahead");
+	assert.equal(view.find("ocg-time").length, 1);
+	assert.equal(view.find("ocg-marker").length, 2);
+	assert.deepEqual(view.find("ocg-row-label").map((el) => el.props.children[0]), ["window.rolling", "window.weekly"]);
+	assert.equal(view.find("ocg-window-hint")[0].props.children, "window.rolling.hint");
+
+	const goViaMagpie = renderWidget({
+		data: {
+			kind: "magpie", scope: "provider", provider: { id: "magpie", name: "Magpie" },
+			current: {
+				id: "opencode-go:0", provider: "opencode-go", name: "OpenCode GO · main", balance: "", failed: false,
+				windows: [
+					{ label: "5 hours", percent: 100, detail: "", resetsAt: rollingResets, remaining: true },
+					{ label: "Month", percent: 44, detail: "", resetsAt: monthResets, remaining: true }
+				]
+			}
+		}
+	});
+	assert.equal(goViaMagpie.find("ocg-name")[0].props.children, "OpenCode GO");
+	assert.equal(goViaMagpie.find("ocg-account")[0].props.children, "main");
+	assert.equal(goViaMagpie.find("ocg-source")[0].props.children, "Magpie");
+	const goRail = renderWidget({
+		wide: false,
+		data: {
+			kind: "magpie", scope: "provider", provider: { id: "magpie", name: "Magpie" },
+			current: {
+				id: "opencode-go:0", provider: "opencode-go", name: "OpenCode GO · main", balance: "", failed: false,
+				windows: [{ label: "Month", percent: 44, detail: "", resetsAt: monthResets, remaining: true }]
+			}
+		}
+	});
+	assert.equal(goRail.find("ocg-rail-value")[0].props.children, "44%");
+	assert.ok(goRail.find("ocg-rail")[0].props.title.includes("OpenCode GO · main"));
+	assert.ok(goRail.find("ocg-rail")[0].props.title.includes("Magpie"));
+
+	const credits = renderWidget({
+		data: {
+			kind: "magpie", scope: "provider", provider: { id: "magpie", name: "Magpie" },
+			current: {
+				id: "workbuddy:0", provider: "workbuddy", name: "WorkBuddy", balance: "", failed: false,
+				windows: [{ label: "Credits", percent: 50, detail: "250 / 500", resetsAt: monthResets, remaining: true }]
+			}
+		}
+	});
+	assert.equal(credits.find("ocg-pace").length, 0);
+	assert.equal(credits.find("ocg-time").length, 0);
+	assert.equal(credits.find("ocg-marker").length, 0);
+});
+
+test("Magpie inherits upstream SVG icon in header brandmark and falls back to Magpie when empty", () => {
+	const known = [
+		["volcengine", "Volcengine Ark"],
+		["opencode-go", "OpenCode GO"],
+		["trae-cn", "Trae CN"],
+		["qoder-cn", "Qoder CN"],
+		["workbuddy", "WorkBuddy"],
+		["codex", "My Codex"],
+		["deepseek", "DeepSeek"]
+	];
+	for (const [provider, name] of known) {
+		const view = renderWidget({
+			data: {
+				kind: "magpie", scope: "provider", provider: { id: "magpie", name: "Magpie" },
+				current: { id: `${provider}:0`, provider, name, balance: "$10.00", failed: false, windows: [] }
+			}
+		});
+		assert.equal(view.find("ocg-brand-icon").length, 1, `expected inherited SVG icon in header for ${provider}`);
+	}
+	const unknown = renderWidget({
+		data: {
+			kind: "magpie", scope: "provider", provider: { id: "magpie", name: "Magpie" },
+			current: { id: "acme:0", provider: "acme", name: "Acme AI", balance: "$10.00", failed: false, windows: [] }
+		}
+	});
+	assert.equal(unknown.find("ocg-brand-icon").length, 0);
+	assert.equal(unknown.find("ocg-name")[0].props.children, "Acme AI");
+	assert.ok(unknown.text.includes("AC"));
+
+	const empty = renderWidget({
+		data: { kind: "magpie", scope: "gateway", provider: { id: "magpie", name: "Magpie" }, current: null }
+	});
+	assert.equal(empty.find("ocg-name")[0].props.children, "Magpie");
+	assert.equal(empty.find("ocg-brand-icon").length, 1);
+	assert.equal(empty.find("ocg-state-title")[0].props.children, "widget.magpie.empty");
+});
+
+test("Magpie rail uses primary remaining percent and colors low remaining quota", () => {
+	const low = renderWidget({
+		wide: false,
+		data: {
+			kind: "magpie", scope: "gateway", provider: { id: "magpie", name: "Magpie" },
+			current: {
+				id: "trae-cn:0", provider: "trae-cn", name: "Trae CN · 林九序", balance: "", failed: false,
+				windows: [
+					{ label: "5 hours", percent: 90, detail: "900 / 1,000", resetsAt: null, remaining: true },
+					{ label: "Total credits", percent: 8, detail: "80 / 1,000", resetsAt: null, remaining: true }
+				]
+			}
+		}
+	});
+	assert.equal(low.find("ocg-rail-value")[0].props.children, "8%");
+	assert.equal(low.find("ocg-rail-value")[0].props.style.color, "var(--ocg-error)");
+	assert.ok(low.find("ocg-rail")[0].props.title.includes('quota.remaining{"pct":8}'));
+});
+
+test("Magpie keeps balance as Hero and moves windows into secondary breakdown when both exist", () => {
+	const view = renderWidget({
+		data: {
+			kind: "magpie", scope: "provider", provider: { id: "magpie", name: "Magpie" },
+			current: {
+				id: "deepseek:0", provider: "deepseek", name: "DeepSeek", balance: "¥45.78", failed: false,
+				windows: [{ label: "Reward", percent: null, detail: "赠送 ¥10.00", resetsAt: null }]
+			}
+		}
+	});
+	assert.equal(view.find("ocg-balance").length, 1);
+	assert.equal(view.find("ocg-balance-value")[0].props.children, "¥45.78");
+	assert.equal(view.find("ocg-windows").length, 1);
+	assert.equal(view.find("ocg-magpie-note").length, 1);
+	assert.equal(view.find("ocg-magpie-note-value")[0].props.children, "赠送 ¥10.00");
 });
 
 test("MiniMax displays only available windows and identifies the provider in the rail", () => {
