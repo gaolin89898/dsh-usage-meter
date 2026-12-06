@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createProviderUsage, normalizeArkPlan, normalizeMagpie, normalizeMiniMax, signVolcengine } from "../lib/provider-usage.js";
+import { createProviderUsage, normalizeArkPlan, normalizeMagpie, normalizeMiniMax, normalizeOpenKodo, signVolcengine } from "../lib/provider-usage.js";
 import { callRoute, credentials, jsonResponse, loadHost, makeCtx, usagePayload } from "./support/harness.mjs";
 
 const host = await loadHost();
@@ -12,6 +12,21 @@ const arkPayload = {
 		AFPWeekly: { Used: "5399.7071", Quota: "35000", ResetTime: 1795400000000 },
 		AFPMonthly: { Used: "5709.7071", Quota: "100000", ResetTime: 1797500000000 }
 	}
+};
+const kodoPayload = {
+	plan: "Pro",
+	email: "dev@example.com",
+	period_end: "2026-12-31T23:59:59Z",
+	credits_included_micros: 250_000_000,
+	credits_remaining_micros: 193_750_000,
+	credits_per_5h_micros: 25_000_000,
+	cost_5h_micros: 3_500_000,
+	oldest_5h: "2026-12-07T02:00:00Z",
+	credits_per_week_micros: 100_000_000,
+	cost_7d_micros: 42_000_000,
+	oldest_7d: "2026-12-03T00:00:00Z",
+	requests_5h: 12,
+	requests_limit_5h: 200
 };
 const magpiePayload = {
 	data: [
@@ -37,11 +52,12 @@ function boot() {
 		deepseek: { apiKeyEnv: "DEEP" },
 		openrouter: { apiKeyEnv: "ROUTER" },
 		magpie: { apiKeyEnv: "MAGPIE_GATEWAY_KEY", baseURL: "http://127.0.0.1:3425/v1" },
+		openkodo: { apiKeyEnv: "OPENKODO_API_KEY", baseURL: "https://api.openkodo.dev/v1" },
 		volcengine: { apiKeyEnv: "VOLC_ACCESS_KEY" },
 		"remote-http": { apiKeyEnv: "CUSTOM", baseURL: "http://example.com/v1" },
 		custom: { apiKeyEnv: "CUSTOM", baseURL: "https://example.com/v1" }
 	};
-	const map = { GO: "go-test", MINI: "mini-test", DEEP: "deep-test", ROUTER: "router-test", MAGPIE_GATEWAY_KEY: "magpie-test", VOLC_ACCESS_KEY: "volc-ak", VOLC_SECRET_KEY: "volc-sk", CUSTOM: "custom-test" };
+	const map = { GO: "go-test", MINI: "mini-test", DEEP: "deep-test", ROUTER: "router-test", MAGPIE_GATEWAY_KEY: "magpie-test", OPENKODO_API_KEY: "ok_live_test", VOLC_ACCESS_KEY: "volc-ak", VOLC_SECRET_KEY: "volc-sk", CUSTOM: "custom-test" };
 	const requests = [];
 	let fail = false;
 	globalThis.fetch = async (url, options) => {
@@ -52,6 +68,7 @@ function boot() {
 		if (String(url).includes("/v1/magpie/quotas")) return jsonResponse(magpiePayload);
 		if (String(url).includes("/v1/magpie/usage/requests")) return jsonResponse(magpieUsagePayload);
 		if (String(url).includes("open.volcengineapi.com")) return jsonResponse(arkPayload);
+		if (String(url).includes("api.openkodo.dev/api/plugin/usage")) return jsonResponse(kodoPayload);
 		if (String(url).includes("opencode.ai")) return jsonResponse(usagePayload());
 		if (String(url).includes("deepseek.com")) return jsonResponse({ balance_infos: [{ total_balance: "12.3456", currency: "CNY" }, { total_balance: "0", currency: "USD" }] });
 		if (String(url).includes("openrouter.ai")) return jsonResponse({ data: { total_credits: 10, total_usage: 3.5 } });
@@ -273,4 +290,44 @@ test("provider request rejects an empty provider", async () => {
 	const app = boot();
 	assert.equal((await app.usage("")).status, 400);
 	assert.equal(app.requests.length, 0);
+});
+
+test("OpenKodo reads /api/plugin/usage, normalizes rolling/weekly/monthly windows, and handles credits fallback", async () => {
+	const app = boot();
+	const kodo = await app.usage("openkodo");
+	assert.equal(kodo.status, 200);
+	assert.equal(kodo.body.kind, "quota");
+	assert.deepEqual(kodo.body.provider, { id: "openkodo", name: "OpenKodo", brand: "openkodo" });
+	assert.deepEqual(kodo.body.account, { name: "Pro" });
+	assert.equal(kodo.body.usage.monthly.percent, 77.5);
+	assert.equal(kodo.body.usage.monthly.detail, "193.75 / 250");
+	assert.equal(kodo.body.usage.monthly.resetsAt, "2026-12-31T23:59:59.000Z");
+	assert.equal(kodo.body.usage.monthly.remaining, true);
+	assert.equal(kodo.body.usage.rolling.percent, 86);
+	assert.equal(kodo.body.usage.rolling.detail, "21.5 / 25");
+	assert.equal(kodo.body.usage.rolling.resetsAt, new Date(Date.parse("2026-12-07T02:00:00Z") + 5 * 3600_000).toISOString());
+	assert.equal(kodo.body.usage.weekly.percent, 58);
+	assert.equal(kodo.body.usage.weekly.detail, "58 / 100");
+	assert.equal(kodo.body.usage.weekly.resetsAt, new Date(Date.parse("2026-12-03T00:00:00Z") + 7 * 86400_000).toISOString());
+	const req = app.requests.at(-1);
+	assert.equal(req.url, "https://api.openkodo.dev/api/plugin/usage");
+	assert.equal(req.auth, "Bearer ok_live_test");
+	assert.ok(!JSON.stringify(kodo.body).includes("ok_live_test"));
+
+	app.providers["custom-kodo"] = { baseURL: "https://api.openkodo.dev", displayName: "My Kodo" };
+	const custom = await app.usage("custom-kodo");
+	assert.equal(custom.body.kind, "quota");
+	assert.equal(custom.body.provider.brand, "openkodo");
+
+	delete app.map.OPENKODO_API_KEY;
+	assert.equal((await app.usage("custom-kodo")).body.reason, "missing-credential");
+
+	app.providers["fake-kodo"] = { baseURL: "https://api.openkodo.dev/evil", apiKeyEnv: "OPENKODO_API_KEY" };
+	assert.equal((await app.usage("fake-kodo")).body.reason, "unsupported");
+
+	const welcome = normalizeOpenKodo({ email: "hi@openkodo.dev", credits_included_micros: 0, credits_remaining_micros: 5_000_000 });
+	assert.deepEqual(welcome, { kind: "credits", credits: { remaining: 5, total: 5 }, account: { name: "hi@openkodo.dev" } });
+	assert.equal(normalizeOpenKodo({ credits_included_micros: 0, credits_remaining_micros: 0 }).reason, "model-unsupported");
+	assert.throws(() => normalizeOpenKodo(null), /Invalid OpenKodo/);
+	assert.throws(() => normalizeOpenKodo({ error: { message: "bad key" } }), /bad key/);
 });

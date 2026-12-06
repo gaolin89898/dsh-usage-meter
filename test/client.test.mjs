@@ -464,7 +464,8 @@ test("Magpie inherits upstream SVG icon in header brandmark and falls back to Ma
 		["codex", "My Codex"],
 		["deepseek", "DeepSeek"],
 		["claude", "Claude"],
-		["gemini", "Gemini"]
+		["gemini", "Gemini"],
+		["openkodo", "OpenKodo"]
 	];
 	for (const [provider, name] of known) {
 		const view = renderWidget({
@@ -527,6 +528,67 @@ test("Magpie keeps balance as Hero and moves windows into secondary breakdown wh
 	assert.equal(view.find("ocg-windows").length, 1);
 	assert.equal(view.find("ocg-magpie-note").length, 1);
 	assert.equal(view.find("ocg-magpie-note-value")[0].props.children, "赠送 ¥10.00");
+});
+
+test("OpenKodo standalone route and Magpie-aggregated OpenKodo render official icon and windows", () => {
+	const monthResets = new Date(Date.now() + 15 * 86400e3).toISOString();
+	const rollingResets = new Date(Date.now() + 2 * 3600e3).toISOString();
+	const weeklyResets = new Date(Date.now() + 4 * 86400e3).toISOString();
+
+	const standalone = renderWidget({
+		data: {
+			kind: "quota",
+			provider: { id: "openkodo", brand: "openkodo", name: "OpenKodo" },
+			account: { name: "Pro" },
+			usage: {
+				monthly: { percent: 77.5, detail: "193.75 / 250", resetsAt: monthResets, remaining: true },
+				rolling: { percent: 86, detail: "21.5 / 25", resetsAt: rollingResets, remaining: true },
+				weekly: { percent: 58, detail: "58 / 100", resetsAt: weeklyResets, remaining: true }
+			}
+		}
+	});
+	assert.equal(standalone.find("ocg-name")[0].props.children, "OpenKodo");
+	assert.equal(standalone.find("ocg-account")[0].props.children, "Pro");
+	assert.equal(standalone.find("ocg-brand-icon").length, 1);
+	assert.equal(standalone.find("ocg-monthly-value")[0].props.children, 'quota.remaining{"pct":77.5}');
+	assert.equal(standalone.find("ocg-row").length, 2);
+	assert.equal(standalone.find("ocg-marker").length, 3);
+	const standaloneRail = renderWidget({
+		wide: false,
+		data: {
+			kind: "quota",
+			provider: { id: "openkodo", brand: "openkodo", name: "OpenKodo" },
+			account: { name: "Pro" },
+			usage: { monthly: { percent: 77.5, remaining: true } }
+		}
+	});
+	assert.equal(standaloneRail.find("ocg-rail-value")[0].props.children, "77.5%");
+
+	const viaMagpie = renderWidget({
+		data: {
+			kind: "magpie", scope: "provider", provider: { id: "magpie", name: "Magpie" },
+			current: {
+				id: "openkodo:0", provider: "openkodo", name: "OpenKodo · dev@example.com", balance: "", failed: false,
+				windows: [
+					{ label: "5 hours", percent: 86, detail: "21.5 / 25", resetsAt: rollingResets, remaining: true },
+					{ label: "7 days", percent: 58, detail: "58 / 100", resetsAt: weeklyResets, remaining: true },
+					{ label: "Month", percent: 77.5, detail: "193.75 / 250", resetsAt: monthResets, remaining: true },
+					{ label: "Requests / 5h · deepseek-v4.1-flash", percent: 94, detail: "188 / 200", resetsAt: null, remaining: true }
+				]
+			}
+		}
+	});
+	assert.equal(viaMagpie.find("ocg-name")[0].props.children, "OpenKodo");
+	assert.equal(viaMagpie.find("ocg-account")[0].props.children, "dev@example.com");
+	assert.equal(viaMagpie.find("ocg-brand-icon").length, 1);
+	assert.equal(viaMagpie.find("ocg-monthly-label")[0].props.children, "widget.monthly");
+	assert.equal(viaMagpie.find("ocg-marker").length, 3);
+	assert.deepEqual(viaMagpie.find("ocg-row-label").map((el) => el.props.children[0]), [
+		"window.rolling",
+		"window.weekly",
+		'magpie.label.requests5hModel{"model":"deepseek-v4.1-flash"}'
+	]);
+	assert.equal(viaMagpie.find("ocg-source")[0].props.children, "Magpie");
 });
 
 test("MiniMax displays only available windows and identifies the provider in the rail", () => {
