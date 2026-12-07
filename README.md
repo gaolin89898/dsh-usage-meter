@@ -1,6 +1,6 @@
 # 把额度放进侧边栏
 
-**[dsh-usage-meter](https://github.com/gaolin89898/dsh-usage-meter)** 是 [DSH](https://github.com/deepseek-ai/deepseek-harness)（DeepSeek Harness）的侧边栏小组件：跟随会话当前所用服务，实时显示对应的额度或余额——OpenCode GO 的 5 小时 / 周 / 月用量窗口，MiniMax 的滚动与周用量，DeepSeek / OpenRouter 的可用余额，以及 Magpie 各上游账号的套餐与余额。每条用量条下再叠一条时间条——额度花得快还是慢，一眼可见。
+**[dsh-usage-meter](https://github.com/gaolin89898/dsh-usage-meter)** 是 [DSH](https://github.com/deepseek-ai/deepseek-harness)（DeepSeek Harness）的用量指示器插件：常驻在对话右上角工具栏的紧凑胶囊中，点击即可弹出高密度额度浮层，跟随会话当前所用服务实时显示对应的额度或余额——OpenCode GO、OpenKodo、火山方舟 Agent Plan、MiniMax、DeepSeek / OpenRouter 以及 Magpie 各上游账号。每条用量条下可标注时间进度与重置倒计时——额度花得快还是慢，一眼可见。
 
 `DSH ≥ 0.1.7` · `MIT License` · `● v1.1.12`
 

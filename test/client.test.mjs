@@ -69,7 +69,7 @@ test("the bundle registers under the package name", () => {
 	assert.ok(patch.includes(`id: ${host.namespace}`), "existing settings overrides retain their entry id");
 });
 
-test("apply registers the sidebar widget and the Plugins-panel config page", () => {
+test("apply registers the header pill widget and the Plugins-panel config page", () => {
 	const registrations = [];
 	const ctx = {
 		effect: (fn) => { fn(); return () => {}; },
@@ -89,9 +89,11 @@ test("apply registers the sidebar widget and the Plugins-panel config page", () 
 	});
 	exports.apply(ctx);
 
-	const widget = registrations.find((entry) => entry.options.name === "sidebar.footer.action");
-	assert.ok(widget !== undefined, "sidebar.footer.action registered");
-	assert.equal(widget.options.id, pkg.name);
+	const header = registrations.find((entry) => entry.options.name === "conversation.session.header.utilities");
+	assert.ok(header !== undefined, "conversation.session.header.utilities registered");
+	assert.equal(header.options.id, pkg.name);
+	assert.equal(header.options.order, -10);
+	assert.equal(registrations.find((entry) => entry.options.name === "sidebar.footer.action"), undefined);
 
 	const config = registrations.find((entry) => entry.options.name === "plugins.bundle.config");
 	assert.ok(config !== undefined, "plugins.bundle.config registered");
@@ -639,6 +641,56 @@ test("selection subscription follows accepted models and the main session, then 
 	assert.equal(directories.b.store.listeners.size, 0);
 });
 
+function renderHeader({ data = null, error = null, open = false, selection } = {}) {
+	let cursor = 0;
+	const values = [data, error, 0, false, data ? Date.now() : null, 0, open, { top: 44, right: 16 }];
+	const hooks = { ...installHooks(), useState: () => [values[cursor++], () => {}] };
+	const client = captured.factory((specifier) => specifier === "react" ? hooks : jsxRuntime);
+	const elements = [];
+	const visit = (element) => {
+		if (element === null || element === undefined || element === false) return;
+		if (Array.isArray(element)) return element.forEach(visit);
+		if (typeof element !== "object") { elements.push(element); return; }
+		if (typeof element.type === "function") return visit(element.type(element.props));
+		elements.push(element);
+		visit(element.props.children);
+	};
+	visit(client.HeaderWidget({ defaultOpen: open, selection, t: (key, params) => key + (params ? JSON.stringify(params) : "") }));
+	return {
+		elements,
+		find: (className) => elements.filter((el) => el?.props?.className?.split(" ").includes(className)),
+		text: elements.filter((el) => typeof el !== "object").join(" ")
+	};
+}
+
+test("HeaderWidget renders compact pill in top-right bar and floating popover when expanded", () => {
+	const data = {
+		kind: "quota",
+		provider: { id: "openkodo", brand: "openkodo", name: "OpenKodo" },
+		account: { name: "Lite" },
+		usage: {
+			monthly: { percent: 100, detail: "40 / 40", resetsAt: new Date(Date.now() + 20 * 86400e3).toISOString(), remaining: true },
+			rolling: { percent: 100, detail: "10 / 10", resetsAt: new Date(Date.now() + 4 * 3600e3).toISOString(), remaining: true },
+			weekly: { percent: 100, detail: "20 / 20", resetsAt: new Date(Date.now() + 6 * 86400e3).toISOString(), remaining: true }
+		}
+	};
+	const closed = renderHeader({ data, open: false });
+	assert.equal(closed.find("ocg-pill").length, 1);
+	assert.equal(closed.find("ocg-pill")[0].props["aria-expanded"], false);
+	assert.equal(closed.find("ocg-pill-name")[0].props.children, "OpenKodo");
+	assert.ok(closed.text.includes("100%"));
+	assert.equal(closed.find("ocg-popover").length, 0);
+
+	const expanded = renderHeader({ data, open: true });
+	assert.equal(expanded.find("ocg-pill")[0].props["aria-expanded"], true);
+	assert.equal(expanded.find("ocg-popover").length, 1);
+	assert.equal(expanded.find("ocg-popover")[0].props.role, "dialog");
+	assert.equal(expanded.find("ocg-widget").length, 1);
+	assert.equal(expanded.find("ocg-row-detail").length, 3);
+	assert.ok(expanded.text.includes("· 40 / 40"));
+	assert.equal(expanded.find("ocg-primary-meta").length, 1);
+});
+
 test("registered widget remounts for provider, model and session switches", () => {
 	const hooks = installHooks();
 	const client = captured.factory((specifier) => specifier === "react" ? hooks : jsxRuntime);
@@ -648,15 +700,18 @@ test("registered widget remounts for provider, model and session switches", () =
 	client.apply({
 		sessions: { list }, modelDirectories: { directoryFor: () => ({ store: modelStore, load: async () => {} }) },
 		effect: (fn) => fn(), locale: { register: () => () => {} },
-		slots: { register: (options, component) => { if (options.name === "sidebar.footer.action") widget = component; return () => {}; } }
+		slots: {
+			inject: (_name, cb) => cb(),
+			register: (options, component) => { if (options.name === "conversation.session.header.utilities") widget = component; return () => {}; }
+		}
 	});
-	const original = widget({ wide: true });
+	const original = widget({});
 	modelStore.set({ current: { provider: "minimax-cn", model: "one" } });
-	const provider = widget({ wide: true });
+	const provider = widget({});
 	assert.notEqual(original.key, provider.key);
 	modelStore.set({ current: { provider: "minimax-cn", model: "two" } });
-	const model = widget({ wide: true });
+	const model = widget({});
 	assert.notEqual(model.key, provider.key);
 	list.set({ byId: { b: { id: "b", retainedBy: { mainView: 1 } } } });
-	assert.notEqual(widget({ wide: true }).key, model.key);
+	assert.notEqual(widget({}).key, model.key);
 });

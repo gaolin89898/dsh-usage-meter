@@ -207,6 +207,15 @@ test("Magpie reports remaining credits instead of used amounts", () => {
 	] }] }, "workbuddy/model");
 	assert.deepEqual(result.current.windows.map((win) => win.percent), [0, 54.66, 49.28]);
 	assert.deepEqual(result.current.windows.map((win) => win.detail), ["0 / 500", "2,504.41 / 4,582", "2,504.41 / 5,082"]);
+
+	const kodoFresh = normalizeMagpie({ data: [{ provider: "openkodo", name: "OpenKodo", windows: [
+		{ name: "5 hours", used: 0, remaining: 100, limit: 10, display: "0.00 / 10.00 credits" },
+		{ name: "7 days", used: 0, remaining: 100, limit: 20, display: "0.00 / 20.00 credits" },
+		{ name: "Month", used: 0, remaining: 100, limit: 40, display: "40.00 credits left of 40.00" },
+		{ name: "Requests / 5h", used: 0, remaining: 100, limit: 30000, display: "0 / 30,000" }
+	] }] }, "openkodo/deepseek-v4.1-flash-1017");
+	assert.deepEqual(kodoFresh.current.windows.map((win) => win.percent), [100, 100, 100, 100]);
+	assert.deepEqual(kodoFresh.current.windows.map((win) => win.detail), ["10 / 10", "20 / 20", "40 / 40", "30,000 / 30,000"]);
 });
 
 test("Magpie hides token-usage estimate windows", () => {
