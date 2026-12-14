@@ -281,3 +281,39 @@ test("a settings write invalidates the usage cache", async () => {
 	assert.equal(after.body.usage.monthly.percent, 99);
 	assert.equal(service.calls, 1, "the cached opencode-go result was not reused");
 });
+
+test("POST settings accepts https origin when webServer.protocol is https: and rejects http/cross-origin", async () => {
+	const settings = makeSettings({ value: { quotaSource: "opencode-go" }, revision: 1 });
+	installWire();
+	const { ctx, routes } = makeCtx({
+		entries: [goEntry()],
+		services: { settings },
+		credentialMap: { OPENCODE_GO_API_KEY: "sk-test" },
+		port: 12999,
+		protocol: "https:",
+		origin: "https://127.0.0.1:12999"
+	});
+	host.apply(ctx, { quotaSource: "opencode-go", cacheMs: 0, updateCheck: false });
+
+	const httpOrigin = await callRoute(routes, "/opencode-go/settings", {
+		method: "POST",
+		headers: { "content-type": "application/json", origin: "http://127.0.0.1:12999" },
+		body: JSON.stringify({ patch: { quotaSource: "builtin" }, expectedRevision: 1 })
+	});
+	assert.equal(httpOrigin.status, 403);
+
+	const crossOrigin = await callRoute(routes, "/opencode-go/settings", {
+		method: "POST",
+		headers: { "content-type": "application/json", origin: "https://evil.example" },
+		body: JSON.stringify({ patch: { quotaSource: "builtin" }, expectedRevision: 1 })
+	});
+	assert.equal(crossOrigin.status, 403);
+
+	const httpsOrigin = await callRoute(routes, "/opencode-go/settings", {
+		method: "POST",
+		headers: { "content-type": "application/json", origin: "https://127.0.0.1:12999" },
+		body: JSON.stringify({ patch: { quotaSource: "builtin" }, expectedRevision: 1 })
+	});
+	assert.equal(httpsOrigin.status, 200);
+	assert.equal(settings.updates.length, 1);
+});

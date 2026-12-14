@@ -340,3 +340,73 @@ test("OpenKodo reads /api/plugin/usage, normalizes rolling/weekly/monthly window
 	assert.throws(() => normalizeOpenKodo(null), /Invalid OpenKodo/);
 	assert.throws(() => normalizeOpenKodo({ error: { message: "bad key" } }), /bad key/);
 });
+
+test("DSH 0.3.0 provider rows merge with llm-pi-ai dict in loader order and unwrap volatile fields", async () => {
+	const requests = [];
+	globalThis.fetch = async (url, options) => {
+		requests.push({ url: String(url), auth: new Headers(options.headers).get("authorization") });
+		if (String(url).includes("api.openkodo.dev/api/plugin/usage")) return jsonResponse(kodoPayload);
+		if (String(url).includes("openrouter.ai")) return jsonResponse({ data: { total_credits: 10, total_usage: 3.5 } });
+		throw new Error(`Unexpected URL: ${url}`);
+	};
+	const ref = (value) => ({ get: () => value });
+	const rowBefore = {
+		options: { id: "row-before", name: "@deepseek-ai/dsh-llm-pi-ai/provider" },
+		fiber: {
+			uid: 10,
+			config: {
+				provider: ref("openrouter"),
+				apiKeyEnv: ref("ROW_OLD_ROUTER"),
+				baseURL: ref("https://openrouter.ai/api/v1")
+			}
+		}
+	};
+	const piAiDict = {
+		options: { id: "llm-pi-ai", name: "@deepseek-ai/dsh-llm-pi-ai" },
+		fiber: {
+			uid: 11,
+			config: {
+				providers: ref({
+					openrouter: { apiKeyEnv: "DICT_ROUTER", baseURL: "https://openrouter.ai/api/v1" },
+					openkodo: { apiKeyEnv: "DICT_KODO", baseURL: "https://api.openkodo.dev/v1" }
+				})
+			}
+		}
+	};
+	const rowAfter = {
+		options: { id: "row-after", name: "@deepseek-ai/dsh-llm-pi-ai/provider" },
+		fiber: {
+			uid: 12,
+			config: {
+				provider: ref("openkodo"),
+				apiKeyEnv: ref("ROW_NEW_KODO"),
+				displayName: ref("OpenKodo Row"),
+				baseURL: ref("https://api.openkodo.dev/v1")
+			}
+		}
+	};
+	const harness = makeCtx({
+		entries: [rowBefore, piAiDict, rowAfter],
+		credentialMap: {
+			ROW_OLD_ROUTER: "sk-old-router",
+			DICT_ROUTER: "sk-dict-router",
+			DICT_KODO: "sk-dict-kodo",
+			ROW_NEW_KODO: "sk-row-kodo"
+		}
+	});
+	host.apply(harness.ctx, { injectSessionHeader: false, updateCheck: false, cacheMs: 0 });
+
+	const router = await callRoute(harness.routes, "/opencode-go/usage", {
+		url: "/opencode-go/usage?" + new URLSearchParams({ provider: "openrouter", model: "openai/gpt-4o" })
+	});
+	assert.equal(router.status, 200);
+	assert.equal(router.body.balances[0].amount, 6.5);
+	assert.equal(requests.at(-1).auth, "Bearer sk-dict-router", "dict overrides earlier provider row");
+
+	const kodo = await callRoute(harness.routes, "/opencode-go/usage", {
+		url: "/opencode-go/usage?" + new URLSearchParams({ provider: "openkodo", model: "claude" })
+	});
+	assert.equal(kodo.status, 200);
+	assert.equal(kodo.body.provider.name, "OpenKodo Row");
+	assert.equal(requests.at(-1).auth, "Bearer sk-row-kodo", "later provider row overrides dict");
+});

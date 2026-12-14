@@ -157,6 +157,8 @@ export function makeCtx(options = {}) {
 		webServer: {
 			port: options.port,
 			host: options.host ?? "127.0.0.1",
+			...(options.protocol === undefined ? {} : { protocol: options.protocol }),
+			...(options.origin === undefined ? {} : { getOrigin: () => options.origin }),
 			exact,
 			prefixes,
 			register(route) {

@@ -8,8 +8,8 @@
 //
 // Resolution order:
 //   1. `OCG_SCHEMASTERY` — absolute path to a `lib/index.mjs` (explicit override)
-//   2. `$DSH_HOME/profiles/desktop/node_modules/...` (when `DSH_HOME` is set)
-//   3. `~/.dsh/profiles/desktop/node_modules/...` (the regular desktop profile)
+//   2. `$DSH_HOME/profiles/{desktop,web}/node_modules/...` (when `DSH_HOME` is set)
+//   3. `~/.dsh/profiles/{desktop,web}/node_modules/...` (installed profiles)
 //   4. `.verify-e2e/home/profiles/e2e/...` (the isolated verification profile)
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -21,8 +21,12 @@ function candidateEntries() {
 	const entries = [];
 	if (process.env.OCG_SCHEMASTERY) entries.push(path.resolve(process.env.OCG_SCHEMASTERY));
 	const profiles = [];
-	if (process.env.DSH_HOME) profiles.push(path.join(process.env.DSH_HOME, "profiles", "desktop"));
+	if (process.env.DSH_HOME) {
+		profiles.push(path.join(process.env.DSH_HOME, "profiles", "desktop"));
+		profiles.push(path.join(process.env.DSH_HOME, "profiles", "web"));
+	}
 	profiles.push(path.join(homedir(), ".dsh", "profiles", "desktop"));
+	profiles.push(path.join(homedir(), ".dsh", "profiles", "web"));
 	profiles.push(path.join(process.cwd(), ".verify-e2e", "home", "profiles", "e2e"));
 	for (const profile of profiles) {
 		entries.push(path.join(profile, "node_modules", "@deepseek-ai", "schemastery", "lib", "index.mjs"));

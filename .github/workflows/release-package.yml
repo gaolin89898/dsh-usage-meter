@@ -22,7 +22,7 @@ jobs:
           node-version: '24'
       - name: Install schema for offline tests
         run: |
-          npm install --prefix "$RUNNER_TEMP/schema" --ignore-scripts --no-package-lock @deepseek-ai/schemastery@3.18.4
+          npm install --prefix "$RUNNER_TEMP/schema" --ignore-scripts --no-package-lock @deepseek-ai/schemastery@3.20.0
           echo "OCG_SCHEMASTERY=$RUNNER_TEMP/schema/node_modules/@deepseek-ai/schemastery/lib/index.mjs" >> "$GITHUB_ENV"
       - name: Run regression tests
         run: npm test
